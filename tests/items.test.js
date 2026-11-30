@@ -126,6 +126,45 @@ describe('/api/items', () => {
       expect((await request(app).get('/api/items?limit=abc')).status).toBe(400);
       expect((await request(app).get('/api/items?limit=0')).status).toBe(400);
     });
+
+    // EWA-6 AC1: every saved item is listed, a single one included.
+    it('returns the only saved item when exactly one is saved', async () => {
+      const created = await createItem({ name: 'Solo' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body).toEqual([created.body]);
+      expect(res.body.map((i) => i.name)).toEqual(['Solo']);
+    });
+
+    // EWA-6 AC1: ?offset without ?limit keeps every item after the offset, the last one included.
+    it('returns every item after ?offset=N, the last one included, when no limit is given', async () => {
+      for (const name of ['A', 'B', 'C', 'D']) {
+        await createItem({ name });
+      }
+      const fromOne = await request(app).get('/api/items?offset=1');
+      expect(fromOne.status).toBe(200);
+      expect(fromOne.body.map((i) => i.name)).toEqual(['B', 'C', 'D']);
+
+      const fromThree = await request(app).get('/api/items?offset=3');
+      expect(fromThree.status).toBe(200);
+      expect(fromThree.body.map((i) => i.name)).toEqual(['D']);
+    });
+
+    // EWA-6 AC1: the list agrees with the item count.
+    it('lists as many items as GET /api/items/count reports', async () => {
+      for (const name of ['A', 'B', 'C']) {
+        await createItem({ name });
+      }
+      const count = await request(app).get('/api/items/count');
+      expect(count.status).toBe(200);
+      expect(count.body).toEqual({ count: 3 });
+
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(3);
+      expect(res.body.map((i) => i.name)).toEqual(['A', 'B', 'C']);
+    });
   });
 
   describe('POST /api/items', () => {
