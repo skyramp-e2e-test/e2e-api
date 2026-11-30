@@ -126,6 +126,23 @@ describe('/api/items', () => {
       expect((await request(app).get('/api/items?limit=abc')).status).toBe(400);
       expect((await request(app).get('/api/items?limit=0')).status).toBe(400);
     });
+
+    // EWA-6 AC1
+    it('returns the only saved item when exactly one exists', async () => {
+      const created = await createItem({ name: 'Solo' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([created.body]);
+    });
+
+    it('returns every item from ?offset=N on when no limit is given', async () => {
+      await createItem({ name: 'A' });
+      await createItem({ name: 'B' });
+      await createItem({ name: 'C' });
+      const res = await request(app).get('/api/items?offset=1');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['B', 'C']);
+    });
   });
 
   describe('POST /api/items', () => {
