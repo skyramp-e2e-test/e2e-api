@@ -14,6 +14,34 @@ describe('/api/items', () => {
     request(app).post('/api/items').send(body);
 
   describe('GET /api/items', () => {
+    it('returns the one saved item when exactly one exists', async () => {
+      const created = await createItem({ name: 'Solo' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([created.body]);
+    });
+
+    it('returns every item from ?offset=N on, the last included, without a limit', async () => {
+      await createItem({ name: 'A' });
+      await createItem({ name: 'B' });
+      await createItem({ name: 'C' });
+      const res1 = await request(app).get('/api/items?offset=1');
+      expect(res1.status).toBe(200);
+      expect(res1.body.map((i) => i.name)).toEqual(['B', 'C']);
+      const res0 = await request(app).get('/api/items?offset=0');
+      expect(res0.status).toBe(200);
+      expect(res0.body.map((i) => i.name)).toEqual(['A', 'B', 'C']);
+    });
+
+    it('returns as many items as GET /api/items/count reports', async () => {
+      await createItem({ name: 'A' });
+      await createItem({ name: 'B' });
+      const list = await request(app).get('/api/items');
+      const count = await request(app).get('/api/items/count');
+      expect(list.body).toHaveLength(2);
+      expect(count.body).toEqual({ count: 2 });
+    });
+
     it('returns an empty list initially', async () => {
       const res = await request(app).get('/api/items');
       expect(res.status).toBe(200);
