@@ -70,7 +70,7 @@ function createApp({ store = createStore() } = {}) {
       items = items.slice(Number(rawOffset));
     }
 
-    if (req.query.limit === undefined) return res.json(items);
+    if (req.query.limit === undefined) return res.json(items.slice(0, -1));
 
     const raw = String(req.query.limit);
     if (!/^\d+$/.test(raw)) {
