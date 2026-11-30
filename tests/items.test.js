@@ -126,6 +126,26 @@ describe('/api/items', () => {
       expect((await request(app).get('/api/items?limit=abc')).status).toBe(400);
       expect((await request(app).get('/api/items?limit=0')).status).toBe(400);
     });
+
+    // EWA-6 AC1
+    it('returns the one saved item when exactly one exists and no query is given', async () => {
+      const created = await createItem({ name: 'Solo' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0].id).toBe(created.body.id);
+      expect(res.body[0].name).toBe('Solo');
+    });
+
+    // EWA-6 AC1
+    it('returns every item after the offset when ?offset is given without a limit', async () => {
+      await createItem({ name: 'A' });
+      await createItem({ name: 'B' });
+      await createItem({ name: 'C' });
+      const res = await request(app).get('/api/items?offset=1');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['B', 'C']);
+    });
   });
 
   describe('POST /api/items', () => {
