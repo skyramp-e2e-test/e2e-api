@@ -259,4 +259,60 @@ describe('/api/items', () => {
       expect(res.status).toBe(404);
     });
   });
+
+  // EWA-6 AC1
+  describe('GET /api/items without ?limit, EWA-6 AC1', () => {
+    it('returns the only item when exactly one is saved', async () => {
+      const created = await createItem({ name: 'Solo' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0].id).toBe(created.body.id);
+      expect(res.body[0].name).toBe('Solo');
+    });
+
+    it('returns as many items as /api/items/count reports', async () => {
+      await createItem({ name: 'One' });
+      let list = await request(app).get('/api/items');
+      let count = await request(app).get('/api/items/count');
+      expect(count.body.count).toBe(1);
+      expect(list.body).toHaveLength(1);
+
+      await createItem({ name: 'Two' });
+      await createItem({ name: 'Three' });
+      list = await request(app).get('/api/items');
+      count = await request(app).get('/api/items/count');
+      expect(count.body.count).toBe(3);
+      expect(list.body).toHaveLength(3);
+    });
+
+    it('includes the item just created, with its trimmed name', async () => {
+      await createItem({ name: 'X' });
+      const gadget = await createItem({ name: '  Gadget  ' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toContainEqual(
+        expect.objectContaining({ id: gadget.body.id, name: 'Gadget' }),
+      );
+    });
+
+    it('returns every item after the first k with ?offset=k and no limit', async () => {
+      for (const name of ['A', 'B', 'C', 'D']) await createItem({ name });
+      const rest = await request(app).get('/api/items?offset=1');
+      expect(rest.status).toBe(200);
+      expect(rest.body.map((i) => i.name)).toEqual(['B', 'C', 'D']);
+      const all = await request(app).get('/api/items?offset=0');
+      expect(all.status).toBe(200);
+      expect(all.body.map((i) => i.name)).toEqual(['A', 'B', 'C', 'D']);
+    });
+
+    it('does not drop the last-created item from the list', async () => {
+      const first = await createItem({ name: 'First' });
+      const second = await createItem({ name: 'Second' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(2);
+      expect(res.body.map((i) => i.id)).toEqual([first.body.id, second.body.id]);
+    });
+  });
 });
