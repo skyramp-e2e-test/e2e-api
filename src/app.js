@@ -4,6 +4,9 @@ const express = require('express');
 const { createStore } = require('./store');
 const { roundTo } = require('./roundTo');
 
+/** Shortest item name the API accepts. */
+const MIN_NAME_LENGTH = 1;
+
 function validateItem(body, { partial = false } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return 'Request body must be a JSON object';
@@ -12,6 +15,9 @@ function validateItem(body, { partial = false } = {}) {
   if (!partial || name !== undefined) {
     if (typeof name !== 'string' || name.trim() === '') {
       return 'name is required and must be a non-empty string';
+    }
+    if (name.trim().length < MIN_NAME_LENGTH) {
+      return `name must be at least ${MIN_NAME_LENGTH} characters`;
     }
   }
   if (description !== undefined && typeof description !== 'string') {
