@@ -122,6 +122,29 @@ describe('/api/items', () => {
       expect(res.body).toEqual({ error: "sort must be 'name'" });
     });
 
+    // EWA-6 AC1
+    it('returns the only saved item when exactly one exists', async () => {
+      const created = await createItem({ name: 'Solo' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0].name).toBe('Solo');
+      expect(res.body[0].id).toBe(created.body.id);
+    });
+
+    // EWA-6 AC1
+    it('returns every item from the offset on when ?offset is given without a limit', async () => {
+      await createItem({ name: 'A' });
+      await createItem({ name: 'B' });
+      await createItem({ name: 'C' });
+      const fromOne = await request(app).get('/api/items?offset=1');
+      expect(fromOne.status).toBe(200);
+      expect(fromOne.body.map((i) => i.name)).toEqual(['B', 'C']);
+      const fromZero = await request(app).get('/api/items?offset=0');
+      expect(fromZero.status).toBe(200);
+      expect(fromZero.body.map((i) => i.name)).toEqual(['A', 'B', 'C']);
+    });
+
     it('refuses a non-numeric or zero limit with 400', async () => {
       expect((await request(app).get('/api/items?limit=abc')).status).toBe(400);
       expect((await request(app).get('/api/items?limit=0')).status).toBe(400);
