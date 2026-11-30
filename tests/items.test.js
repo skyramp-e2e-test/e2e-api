@@ -128,6 +128,55 @@ describe('/api/items', () => {
     });
   });
 
+  describe('GET /api/items without ?limit (EWA-6 AC1)', () => {
+    it('lists A, B and C, agreeing with /count', async () => {
+      await createItem({ name: 'A' });
+      await createItem({ name: 'B' });
+      await createItem({ name: 'C' });
+      const res = await request(app).get('/api/items');
+      const count = await request(app).get('/api/items/count');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['A', 'B', 'C']);
+      expect(count.body).toEqual({ count: 3 });
+      expect(res.body).toHaveLength(count.body.count);
+    });
+
+    it('lists a lone item rather than []', async () => {
+      await createItem({ name: 'Only' });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0].name).toBe('Only');
+    });
+
+    it('keeps the last ?q match', async () => {
+      await createItem({ name: 'banana' });
+      await createItem({ name: 'Apple' });
+      await createItem({ name: 'MANGO' });
+      const res = await request(app).get('/api/items?q=an');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['banana', 'MANGO']);
+    });
+
+    it('keeps the last item under ?sort=name', async () => {
+      await createItem({ name: 'cherry' });
+      await createItem({ name: 'Apple' });
+      await createItem({ name: 'banana' });
+      const res = await request(app).get('/api/items?sort=name');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['Apple', 'banana', 'cherry']);
+    });
+
+    it('keeps the last item after ?offset=1', async () => {
+      await createItem({ name: 'A' });
+      await createItem({ name: 'B' });
+      await createItem({ name: 'C' });
+      const res = await request(app).get('/api/items?offset=1');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['B', 'C']);
+    });
+  });
+
   describe('POST /api/items', () => {
     it('creates an item', async () => {
       const res = await createItem();
