@@ -2,6 +2,7 @@
 
 const request = require('supertest');
 const { createApp } = require('../src/app');
+const { createItem } = require('./item-requests');
 
 describe('/api/items', () => {
   let app;
@@ -9,9 +10,6 @@ describe('/api/items', () => {
   beforeEach(() => {
     app = createApp();
   });
-
-  const createItem = (body = { name: 'Widget', description: 'A widget' }) =>
-    request(app).post('/api/items').send(body);
 
   describe('GET /api/items', () => {
     it('returns an empty list initially', async () => {
@@ -21,24 +19,24 @@ describe('/api/items', () => {
     });
 
     it('lists created items', async () => {
-      await createItem({ name: 'A' });
-      await createItem({ name: 'B' });
+      await createItem(app, { name: 'Alpha' });
+      await createItem(app, { name: 'Bravo' });
       const res = await request(app).get('/api/items');
       expect(res.status).toBe(200);
-      expect(res.body.map((i) => i.name)).toEqual(['A', 'B']);
+      expect(res.body.map((i) => i.name)).toEqual(['Alpha', 'Bravo']);
     });
 
     it('returns at most N items when ?limit=N', async () => {
-      await createItem({ name: 'A' });
-      await createItem({ name: 'B' });
-      await createItem({ name: 'C' });
+      await createItem(app, { name: 'Alpha' });
+      await createItem(app, { name: 'Bravo' });
+      await createItem(app, { name: 'Charlie' });
       const res = await request(app).get('/api/items?limit=2');
       expect(res.status).toBe(200);
-      expect(res.body.map((i) => i.name)).toEqual(['A', 'B']);
+      expect(res.body.map((i) => i.name)).toEqual(['Alpha', 'Bravo']);
     });
 
     it('returns all items when limit exceeds the count', async () => {
-      await createItem({ name: 'A' });
+      await createItem(app, { name: 'Alpha' });
       const res = await request(app).get('/api/items?limit=100');
       expect(res.status).toBe(200);
       expect(res.body).toHaveLength(1);
@@ -52,7 +50,7 @@ describe('/api/items', () => {
 
     it('returns every item when no limit is given, even more than 100', async () => {
       for (let i = 0; i < 105; i += 1) {
-        await createItem({ name: `Item ${i}` });
+        await createItem(app, { name: `Item ${i}` });
       }
       const res = await request(app).get('/api/items');
       expect(res.status).toBe(200);
@@ -60,26 +58,26 @@ describe('/api/items', () => {
     });
 
     it('filters by name with ?q=text, case-insensitively', async () => {
-      await createItem({ name: 'banana' });
-      await createItem({ name: 'Apple' });
-      await createItem({ name: 'MANGO' });
+      await createItem(app, { name: 'banana' });
+      await createItem(app, { name: 'Apple' });
+      await createItem(app, { name: 'MANGO' });
       const res = await request(app).get('/api/items?q=An');
       expect(res.status).toBe(200);
       expect(res.body.map((i) => i.name)).toEqual(['banana', 'MANGO']);
     });
 
     it('returns an empty list when nothing matches ?q', async () => {
-      await createItem({ name: 'Apple' });
+      await createItem(app, { name: 'Apple' });
       const res = await request(app).get('/api/items?q=zzz');
       expect(res.status).toBe(200);
       expect(res.body).toEqual([]);
     });
 
     it('applies limit after the ?q filter', async () => {
-      await createItem({ name: 'Apple' });
-      await createItem({ name: 'banana' });
-      await createItem({ name: 'mango' });
-      await createItem({ name: 'cherry' });
+      await createItem(app, { name: 'Apple' });
+      await createItem(app, { name: 'banana' });
+      await createItem(app, { name: 'mango' });
+      await createItem(app, { name: 'cherry' });
       const res = await request(app).get('/api/items?q=an&limit=1');
       expect(res.status).toBe(200);
       expect(res.body.map((i) => i.name)).toEqual(['banana']);
@@ -92,25 +90,25 @@ describe('/api/items', () => {
     });
 
     it('sorts by name A→Z, ignoring case, with ?sort=name', async () => {
-      await createItem({ name: 'cherry' });
-      await createItem({ name: 'Apple' });
-      await createItem({ name: 'banana' });
+      await createItem(app, { name: 'cherry' });
+      await createItem(app, { name: 'Apple' });
+      await createItem(app, { name: 'banana' });
       const res = await request(app).get('/api/items?sort=name');
       expect(res.status).toBe(200);
       expect(res.body.map((i) => i.name)).toEqual(['Apple', 'banana', 'cherry']);
     });
 
     it('keeps insertion order without ?sort', async () => {
-      await createItem({ name: 'cherry' });
-      await createItem({ name: 'Apple' });
+      await createItem(app, { name: 'cherry' });
+      await createItem(app, { name: 'Apple' });
       const res = await request(app).get('/api/items');
       expect(res.body.map((i) => i.name)).toEqual(['cherry', 'Apple']);
     });
 
     it('sorts before applying limit', async () => {
-      await createItem({ name: 'cherry' });
-      await createItem({ name: 'banana' });
-      await createItem({ name: 'apple' });
+      await createItem(app, { name: 'cherry' });
+      await createItem(app, { name: 'banana' });
+      await createItem(app, { name: 'apple' });
       const res = await request(app).get('/api/items?sort=name&limit=2');
       expect(res.status).toBe(200);
       expect(res.body.map((i) => i.name)).toEqual(['apple', 'banana']);
@@ -130,7 +128,7 @@ describe('/api/items', () => {
 
   describe('POST /api/items', () => {
     it('creates an item', async () => {
-      const res = await createItem();
+      const res = await createItem(app);
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({ name: 'Widget', description: 'A widget' });
       expect(res.body.id).toEqual(expect.any(String));
@@ -139,13 +137,13 @@ describe('/api/items', () => {
     });
 
     it('defaults description to empty string and trims name', async () => {
-      const res = await createItem({ name: '  Gadget  ' });
+      const res = await createItem(app, { name: '  Gadget  ' });
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({ name: 'Gadget', description: '' });
     });
 
     it('ignores unknown fields', async () => {
-      const res = await createItem({ name: 'X', id: 'hijack', extra: true });
+      const res = await createItem(app, { name: 'Xenon', id: 'hijack', extra: true });
       expect(res.status).toBe(201);
       expect(res.body.id).not.toBe('hijack');
       expect(res.body.extra).toBeUndefined();
@@ -156,10 +154,10 @@ describe('/api/items', () => {
       [{ name: '' }, 'name is required and must be a non-empty string'],
       [{ name: '   ' }, 'name is required and must be a non-empty string'],
       [{ name: 42 }, 'name is required and must be a non-empty string'],
-      [{ name: 'ok', description: 5 }, 'description must be a string'],
+      [{ name: 'Okapi', description: 5 }, 'description must be a string'],
       [[], 'Request body must be a JSON object'],
     ])('rejects invalid body %j', async (body, error) => {
-      const res = await createItem(body);
+      const res = await createItem(app, body);
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error });
     });
@@ -176,7 +174,7 @@ describe('/api/items', () => {
 
   describe('GET /api/items/:id', () => {
     it('returns an item by id', async () => {
-      const created = await createItem();
+      const created = await createItem(app);
       const res = await request(app).get(`/api/items/${created.body.id}`);
       expect(res.status).toBe(200);
       expect(res.body).toEqual(created.body);
@@ -191,7 +189,7 @@ describe('/api/items', () => {
 
   describe('PUT /api/items/:id', () => {
     it('replaces an item', async () => {
-      const created = await createItem();
+      const created = await createItem(app);
       const res = await request(app)
         .put(`/api/items/${created.body.id}`)
         .send({ name: 'Renamed' });
@@ -205,20 +203,20 @@ describe('/api/items', () => {
     });
 
     it('validates the body', async () => {
-      const created = await createItem();
+      const created = await createItem(app);
       const res = await request(app).put(`/api/items/${created.body.id}`).send({});
       expect(res.status).toBe(400);
     });
 
     it('returns 404 for a missing item', async () => {
-      const res = await request(app).put('/api/items/missing').send({ name: 'X' });
+      const res = await request(app).put('/api/items/missing').send({ name: 'Xenon' });
       expect(res.status).toBe(404);
     });
   });
 
   describe('PATCH /api/items/:id', () => {
     it('partially updates an item', async () => {
-      const created = await createItem();
+      const created = await createItem(app);
       const res = await request(app)
         .patch(`/api/items/${created.body.id}`)
         .send({ description: 'Updated' });
@@ -227,27 +225,27 @@ describe('/api/items', () => {
     });
 
     it('rejects an empty patch', async () => {
-      const created = await createItem();
+      const created = await createItem(app);
       const res = await request(app).patch(`/api/items/${created.body.id}`).send({});
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'At least one of name or description must be provided' });
     });
 
     it('rejects an invalid name', async () => {
-      const created = await createItem();
+      const created = await createItem(app);
       const res = await request(app).patch(`/api/items/${created.body.id}`).send({ name: '' });
       expect(res.status).toBe(400);
     });
 
     it('returns 404 for a missing item', async () => {
-      const res = await request(app).patch('/api/items/missing').send({ name: 'X' });
+      const res = await request(app).patch('/api/items/missing').send({ name: 'Xenon' });
       expect(res.status).toBe(404);
     });
   });
 
   describe('DELETE /api/items/:id', () => {
     it('deletes an item', async () => {
-      const created = await createItem();
+      const created = await createItem(app);
       const del = await request(app).delete(`/api/items/${created.body.id}`);
       expect(del.status).toBe(204);
       const get = await request(app).get(`/api/items/${created.body.id}`);
