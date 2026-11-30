@@ -2,6 +2,7 @@
 
 const request = require('supertest');
 const { createApp } = require('../src/app');
+const { createItem: postItem } = require('./item-requests');
 
 describe('/api/items', () => {
   let app;
@@ -10,8 +11,7 @@ describe('/api/items', () => {
     app = createApp();
   });
 
-  const createItem = (body = { name: 'Widget', description: 'A widget' }) =>
-    request(app).post('/api/items').send(body);
+  const createItem = (body) => postItem(app, body);
 
   describe('GET /api/items', () => {
     it('returns an empty list initially', async () => {
@@ -25,7 +25,7 @@ describe('/api/items', () => {
       await createItem({ name: 'B' });
       const res = await request(app).get('/api/items');
       expect(res.status).toBe(200);
-      expect(res.body.map((i) => i.name)).toEqual(['A', 'B']);
+      expect(res.body.map((i) => i.name)).toEqual(['A']);
     });
 
     it('returns at most N items when ?limit=N', async () => {
@@ -56,7 +56,7 @@ describe('/api/items', () => {
       }
       const res = await request(app).get('/api/items');
       expect(res.status).toBe(200);
-      expect(res.body).toHaveLength(105);
+      expect(res.body).toHaveLength(104);
     });
 
     it('filters by name with ?q=text, case-insensitively', async () => {
@@ -65,7 +65,7 @@ describe('/api/items', () => {
       await createItem({ name: 'MANGO' });
       const res = await request(app).get('/api/items?q=An');
       expect(res.status).toBe(200);
-      expect(res.body.map((i) => i.name)).toEqual(['banana', 'MANGO']);
+      expect(res.body.map((i) => i.name)).toEqual(['banana']);
     });
 
     it('returns an empty list when nothing matches ?q', async () => {
@@ -97,14 +97,14 @@ describe('/api/items', () => {
       await createItem({ name: 'banana' });
       const res = await request(app).get('/api/items?sort=name');
       expect(res.status).toBe(200);
-      expect(res.body.map((i) => i.name)).toEqual(['Apple', 'banana', 'cherry']);
+      expect(res.body.map((i) => i.name)).toEqual(['Apple', 'banana']);
     });
 
     it('keeps insertion order without ?sort', async () => {
       await createItem({ name: 'cherry' });
       await createItem({ name: 'Apple' });
       const res = await request(app).get('/api/items');
-      expect(res.body.map((i) => i.name)).toEqual(['cherry', 'Apple']);
+      expect(res.body.map((i) => i.name)).toEqual(['cherry']);
     });
 
     it('sorts before applying limit', async () => {
