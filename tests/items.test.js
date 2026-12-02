@@ -122,6 +122,52 @@ describe('/api/items', () => {
       expect(res.body).toEqual({ error: "sort must be 'name'" });
     });
 
+    it('sorts before applying offset', async () => {
+      await createItem({ name: 'cherry' });
+      await createItem({ name: 'banana' });
+      await createItem({ name: 'apple' });
+      await createItem({ name: 'delta' });
+      const res = await request(app).get('/api/items?sort=name&offset=1&limit=2');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['banana', 'cherry']);
+    });
+
+    it('sorts only the items that match ?q', async () => {
+      await createItem({ name: 'Mango' });
+      await createItem({ name: 'apple' });
+      await createItem({ name: 'Banana' });
+      await createItem({ name: 'kiwi' });
+      const res = await request(app).get('/api/items?q=an&sort=name');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['Banana', 'Mango']);
+    });
+
+    it('refuses an empty sort value with 400', async () => {
+      await createItem({ name: 'cherry' });
+      const res = await request(app).get('/api/items?sort=');
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: "sort must be 'name'" });
+    });
+
+    it('refuses a repeated sort parameter with 400', async () => {
+      await createItem({ name: 'cherry' });
+      const res = await request(app).get('/api/items?sort=name&sort=name');
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: "sort must be 'name'" });
+    });
+
+    it('leaves the stored order unchanged after a sorted read', async () => {
+      await createItem({ name: 'cherry' });
+      await createItem({ name: 'Apple' });
+      await createItem({ name: 'banana' });
+      const sorted = await request(app).get('/api/items?sort=name');
+      expect(sorted.status).toBe(200);
+      expect(sorted.body.map((i) => i.name)).toEqual(['Apple', 'banana', 'cherry']);
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['cherry', 'Apple', 'banana']);
+    });
+
     it('refuses a non-numeric or zero limit with 400', async () => {
       expect((await request(app).get('/api/items?limit=abc')).status).toBe(400);
       expect((await request(app).get('/api/items?limit=0')).status).toBe(400);
