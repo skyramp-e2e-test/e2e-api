@@ -172,6 +172,55 @@ describe('/api/items', () => {
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'Malformed JSON' });
     });
+
+    it.each([
+      [{ name: 'a'.repeat(51) }],
+      [{ name: 'a'.repeat(51), description: 'd' }],
+      [{ name: 'a'.repeat(5000) }],
+    ])('rejects a name over 50 characters with 400 (%#)', async (body) => {
+      const res = await createItem(body);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: expect.stringMatching(/name.*at most 50 characters/) });
+    });
+
+    it('stores nothing when an over-long name is refused', async () => {
+      const res = await createItem({ name: 'a'.repeat(51) });
+      expect(res.status).toBe(400);
+      const list = await request(app).get('/api/items');
+      expect(list.status).toBe(200);
+      expect(list.body).toEqual([]);
+      const count = await request(app).get('/api/items/count');
+      expect(count.status).toBe(200);
+      expect(count.body).toEqual({ count: 0 });
+    });
+
+    it('accepts a name of exactly 50 characters and stores it whole', async () => {
+      const name = 'b'.repeat(50);
+      const res = await createItem({ name });
+      expect(res.status).toBe(201);
+      expect(res.body.name).toBe(name);
+      expect(res.body.name).toHaveLength(50);
+      const got = await request(app).get(`/api/items/${res.body.id}`);
+      expect(got.status).toBe(200);
+      expect(got.body.name).toBe(name);
+    });
+
+    it('measures the 50-character limit on the trimmed name', async () => {
+      const padded = await createItem({ name: '   ' + 'c'.repeat(50) + '   ' });
+      expect(padded.status).toBe(201);
+      expect(padded.body.name).toBe('c'.repeat(50));
+
+      const paddedOver = await createItem({ name: ' ' + 'a'.repeat(51) + ' ' });
+      expect(paddedOver.status).toBe(400);
+      expect(paddedOver.body).toEqual({ error: expect.stringMatching(/name.*at most 50 characters/) });
+
+      const innerSpaces = await createItem({ name: 'a' + ' '.repeat(49) + 'b' });
+      expect(innerSpaces.status).toBe(400);
+      expect(innerSpaces.body).toEqual({ error: expect.stringMatching(/name.*at most 50 characters/) });
+
+      const list = await request(app).get('/api/items');
+      expect(list.body.map((i) => i.name)).toEqual(['c'.repeat(50)]);
+    });
   });
 
   describe('GET /api/items/:id', () => {
@@ -214,6 +263,27 @@ describe('/api/items', () => {
       const res = await request(app).put('/api/items/missing').send({ name: 'X' });
       expect(res.status).toBe(404);
     });
+
+    it('rejects a name over 50 characters and leaves the item unchanged; accepts 50', async () => {
+      const created = await createItem({ name: 'Orig', description: 'D' });
+      const postErr = (await createItem({ name: 'a'.repeat(51) })).body;
+      const res = await request(app)
+        .put(`/api/items/${created.body.id}`)
+        .send({ name: 'a'.repeat(51) });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual(postErr);
+      expect(res.body).toEqual({ error: expect.stringMatching(/name.*at most 50 characters/) });
+
+      const after = await request(app).get(`/api/items/${created.body.id}`);
+      expect(after.status).toBe(200);
+      expect(after.body).toEqual(created.body);
+
+      const ok = await request(app)
+        .put(`/api/items/${created.body.id}`)
+        .send({ name: 'a'.repeat(50) });
+      expect(ok.status).toBe(200);
+      expect(ok.body.name).toBe('a'.repeat(50));
+    });
   });
 
   describe('PATCH /api/items/:id', () => {
@@ -242,6 +312,33 @@ describe('/api/items', () => {
     it('returns 404 for a missing item', async () => {
       const res = await request(app).patch('/api/items/missing').send({ name: 'X' });
       expect(res.status).toBe(404);
+    });
+
+    it('rejects a name over 50 characters and leaves the item unchanged; accepts 50', async () => {
+      const created = await createItem({ name: 'Orig2', description: 'D2' });
+      const postErr = (await createItem({ name: 'a'.repeat(51) })).body;
+      const res = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ name: 'a'.repeat(51), description: 'new' });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual(postErr);
+      expect(res.body).toEqual({ error: expect.stringMatching(/name.*at most 50 characters/) });
+
+      const after = await request(app).get(`/api/items/${created.body.id}`);
+      expect(after.status).toBe(200);
+      expect(after.body).toEqual(created.body);
+
+      const ok = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ name: 'a'.repeat(50) });
+      expect(ok.status).toBe(200);
+      expect(ok.body.name).toBe('a'.repeat(50));
+
+      const descOnly = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ description: 'x' });
+      expect(descOnly.status).toBe(200);
+      expect(descOnly.body).toMatchObject({ name: 'a'.repeat(50), description: 'x' });
     });
   });
 
