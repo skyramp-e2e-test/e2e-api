@@ -187,4 +187,109 @@ describe('/api/items', () => {
       expect(res.status).toBe(404);
     });
   });
+
+  describe('description trimming', () => {
+    const getItem = (id) => request(app).get(`/api/items/${id}`);
+
+    it('trims spaces, tabs and newlines around the description on POST', async () => {
+      const res = await createItem({ name: 'Widget', description: '  \t A widget \n ' });
+      expect(res.status).toBe(201);
+      expect(res.body.description).toBe('A widget');
+      const get = await getItem(res.body.id);
+      expect(get.status).toBe(200);
+      expect(get.body.description).toBe('A widget');
+    });
+
+    it('trims the description on PATCH and leaves the name as it was', async () => {
+      const created = await createItem({ name: 'Widget', description: 'A widget' });
+      const res = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ description: '  Updated  ' });
+      expect(res.status).toBe(200);
+      expect(res.body.description).toBe('Updated');
+      expect(res.body.name).toBe('Widget');
+      const get = await getItem(created.body.id);
+      expect(get.body.description).toBe('Updated');
+      expect(get.body.name).toBe('Widget');
+    });
+
+    it('trims the description on PUT', async () => {
+      const created = await createItem();
+      const res = await request(app)
+        .put(`/api/items/${created.body.id}`)
+        .send({ name: 'Renamed', description: '\n New desc \t' });
+      expect(res.status).toBe(200);
+      expect(res.body.description).toBe('New desc');
+      expect(res.body.name).toBe('Renamed');
+      const get = await getItem(created.body.id);
+      expect(get.body.description).toBe('New desc');
+      expect(get.body.name).toBe('Renamed');
+    });
+
+    it('stores a whitespace-only description as the empty string on POST', async () => {
+      const res = await createItem({ name: 'Widget', description: '   ' });
+      expect(res.status).toBe(201);
+      expect(res.body.description).toBe('');
+      const get = await getItem(res.body.id);
+      expect(get.body.description).toBe('');
+    });
+
+    it('replaces a description with the empty string when PATCHed to whitespace only', async () => {
+      const created = await createItem({ name: 'W', description: 'A widget' });
+      const res = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ description: ' \t ' });
+      expect(res.status).toBe(200);
+      expect(res.body.description).toBe('');
+      const get = await getItem(created.body.id);
+      expect(get.body.description).toBe('');
+    });
+
+    it('keeps whitespace inside the description', async () => {
+      const res = await createItem({ name: 'W', description: '  two  words\nline2  ' });
+      expect(res.status).toBe(201);
+      expect(res.body.description).toBe('two  words\nline2');
+      const get = await getItem(res.body.id);
+      expect(get.body.description).toBe('two  words\nline2');
+    });
+
+    it.each([[5], [null], [{}], [[]], [true]])(
+      'refuses a non-string description %j on POST, PUT and PATCH',
+      async (value) => {
+        const post = await createItem({ name: 'ok', description: value });
+        expect(post.status).toBe(400);
+        expect(post.body).toEqual({ error: 'description must be a string' });
+
+        const created = await createItem({ name: 'Widget', description: 'A widget' });
+        const put = await request(app)
+          .put(`/api/items/${created.body.id}`)
+          .send({ name: 'ok', description: value });
+        expect(put.status).toBe(400);
+        expect(put.body).toEqual({ error: 'description must be a string' });
+
+        const patch = await request(app)
+          .patch(`/api/items/${created.body.id}`)
+          .send({ description: value });
+        expect(patch.status).toBe(400);
+        expect(patch.body).toEqual({ error: 'description must be a string' });
+
+        const get = await getItem(created.body.id);
+        expect(get.body.description).toBe('A widget');
+        expect(get.body.name).toBe('Widget');
+      },
+    );
+
+    it('leaves the stored description untouched when PATCH sets only the name', async () => {
+      const created = await createItem({ name: 'Widget', description: 'A widget' });
+      const res = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ name: '  New  ' });
+      expect(res.status).toBe(200);
+      expect(res.body.name).toBe('New');
+      expect(res.body.description).toBe('A widget');
+      const get = await getItem(created.body.id);
+      expect(get.body.name).toBe('New');
+      expect(get.body.description).toBe('A widget');
+    });
+  });
 });
