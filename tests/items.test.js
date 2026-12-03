@@ -245,6 +245,84 @@ describe('/api/items', () => {
     });
   });
 
+  describe('50-character name limit', () => {
+    const LENGTH_ERROR = 'name must be at most 50 characters';
+
+    it('accepts a name of exactly 50 characters on POST and stores it', async () => {
+      const name = 'a'.repeat(50);
+      const res = await createItem({ name });
+      expect(res.status).toBe(201);
+      expect(res.body.name).toBe(name);
+      const get = await request(app).get(`/api/items/${res.body.id}`);
+      expect(get.status).toBe(200);
+      expect(get.body.name).toBe(name);
+    });
+
+    it.each([51, 1000])('rejects a %i-character name on POST and stores nothing', async (len) => {
+      const before = await request(app).get('/api/items');
+      expect(before.body).toEqual([]);
+      const res = await createItem({ name: 'a'.repeat(len) });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: LENGTH_ERROR });
+      expect(res.body.error).toMatch(/50/);
+      const after = await request(app).get('/api/items');
+      expect(after.body).toEqual([]);
+    });
+
+    it('does not count surrounding whitespace toward the limit, but counts inner spaces', async () => {
+      const padded = await createItem({ name: `  ${'a'.repeat(50)}  ` });
+      expect(padded.status).toBe(201);
+      expect(padded.body.name).toBe('a'.repeat(50));
+      expect(padded.body.name).toHaveLength(50);
+
+      const paddedTooLong = await createItem({ name: ` ${'a'.repeat(51)} ` });
+      expect(paddedTooLong.status).toBe(400);
+      expect(paddedTooLong.body).toEqual({ error: LENGTH_ERROR });
+
+      const inner = `a${' '.repeat(48)}b`;
+      const innerRes = await createItem({ name: inner });
+      expect(innerRes.status).toBe(201);
+      expect(innerRes.body.name).toBe(inner);
+      expect(innerRes.body.name).toHaveLength(50);
+    });
+
+    it('rejects a 51-character name on PUT, leaving the item unchanged, and accepts 50', async () => {
+      const created = await createItem({ name: 'Orig', description: 'd' });
+      const id = created.body.id;
+
+      const tooLong = await request(app).put(`/api/items/${id}`).send({ name: 'a'.repeat(51) });
+      expect(tooLong.status).toBe(400);
+      expect(tooLong.body).toEqual({ error: LENGTH_ERROR });
+      const unchanged = await request(app).get(`/api/items/${id}`);
+      expect(unchanged.body).toMatchObject({ name: 'Orig', description: 'd' });
+
+      const ok = await request(app).put(`/api/items/${id}`).send({ name: 'a'.repeat(50) });
+      expect(ok.status).toBe(200);
+      expect(ok.body.name).toBe('a'.repeat(50));
+      const after = await request(app).get(`/api/items/${id}`);
+      expect(after.body.name).toBe('a'.repeat(50));
+    });
+
+    it('rejects a 51-character name on PATCH as a whole, and accepts 50', async () => {
+      const created = await createItem({ name: 'Orig', description: 'd' });
+      const id = created.body.id;
+
+      const tooLong = await request(app)
+        .patch(`/api/items/${id}`)
+        .send({ name: 'a'.repeat(51), description: 'new' });
+      expect(tooLong.status).toBe(400);
+      expect(tooLong.body).toEqual({ error: LENGTH_ERROR });
+      const unchanged = await request(app).get(`/api/items/${id}`);
+      expect(unchanged.body).toMatchObject({ name: 'Orig', description: 'd' });
+
+      const ok = await request(app).patch(`/api/items/${id}`).send({ name: 'a'.repeat(50) });
+      expect(ok.status).toBe(200);
+      expect(ok.body).toMatchObject({ name: 'a'.repeat(50), description: 'd' });
+      const after = await request(app).get(`/api/items/${id}`);
+      expect(after.body.name).toBe('a'.repeat(50));
+    });
+  });
+
   describe('DELETE /api/items/:id', () => {
     it('deletes an item', async () => {
       const created = await createItem();
