@@ -13,6 +13,9 @@ function validateItem(body, { partial = false } = {}) {
     if (typeof name !== 'string' || name.trim() === '') {
       return 'name is required and must be a non-empty string';
     }
+    if (name.trim().length > 50) {
+      return 'name must be at most 50 characters';
+    }
   }
   if (description !== undefined && typeof description !== 'string') {
     return 'description must be a string';
