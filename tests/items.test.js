@@ -172,6 +172,48 @@ describe('/api/items', () => {
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'Malformed JSON' });
     });
+
+    it('rejects a name longer than 50 characters and stores nothing', async () => {
+      const res = await createItem({ name: 'a'.repeat(51), description: 'x' });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/name/);
+      expect(res.body.error).toMatch(/50/);
+
+      const long = await createItem({ name: 'a'.repeat(500) });
+      expect(long.status).toBe(400);
+      expect(long.body.error).toMatch(/name/);
+      expect(long.body.error).toMatch(/50/);
+
+      const list = await request(app).get('/api/items');
+      expect(list.body).toEqual([]);
+      const count = await request(app).get('/api/items/count');
+      expect(count.body).toEqual({ count: 0 });
+    });
+
+    it('accepts a name of exactly 50 characters and stores it whole', async () => {
+      const name = 'b'.repeat(50);
+      const res = await createItem({ name });
+      expect(res.status).toBe(201);
+      expect(res.body.name).toBe(name);
+
+      const fetched = await request(app).get(`/api/items/${res.body.id}`);
+      expect(fetched.status).toBe(200);
+      expect(fetched.body.name).toBe(name);
+    });
+
+    it('measures the name length after trimming surrounding whitespace', async () => {
+      const ok = await createItem({ name: `  ${'c'.repeat(50)}  ` });
+      expect(ok.status).toBe(201);
+      expect(ok.body.name).toBe('c'.repeat(50));
+
+      const tooLong = await createItem({ name: `  ${'c'.repeat(51)}  ` });
+      expect(tooLong.status).toBe(400);
+      expect(tooLong.body.error).toMatch(/50/);
+
+      const list = await request(app).get('/api/items');
+      expect(list.body).toHaveLength(1);
+      expect(list.body[0].name).toBe('c'.repeat(50));
+    });
   });
 
   describe('GET /api/items/:id', () => {
@@ -214,6 +256,26 @@ describe('/api/items', () => {
       const res = await request(app).put('/api/items/missing').send({ name: 'X' });
       expect(res.status).toBe(404);
     });
+
+    it('rejects a name longer than 50 characters and leaves the item unchanged', async () => {
+      const created = await createItem();
+      const url = `/api/items/${created.body.id}`;
+
+      const res = await request(app).put(url).send({ name: 'd'.repeat(51) });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/50/);
+
+      const fetched = await request(app).get(url);
+      expect(fetched.body).toMatchObject({
+        name: 'Widget',
+        description: 'A widget',
+        updatedAt: created.body.updatedAt,
+      });
+
+      const ok = await request(app).put(url).send({ name: 'd'.repeat(50) });
+      expect(ok.status).toBe(200);
+      expect(ok.body.name).toBe('d'.repeat(50));
+    });
   });
 
   describe('PATCH /api/items/:id', () => {
@@ -242,6 +304,22 @@ describe('/api/items', () => {
     it('returns 404 for a missing item', async () => {
       const res = await request(app).patch('/api/items/missing').send({ name: 'X' });
       expect(res.status).toBe(404);
+    });
+
+    it('rejects a name longer than 50 characters and applies nothing', async () => {
+      const created = await createItem();
+      const url = `/api/items/${created.body.id}`;
+
+      const res = await request(app).patch(url).send({ name: 'e'.repeat(51), description: 'New' });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/50/);
+
+      const fetched = await request(app).get(url);
+      expect(fetched.body).toMatchObject({ name: 'Widget', description: 'A widget' });
+
+      const ok = await request(app).patch(url).send({ name: 'e'.repeat(50) });
+      expect(ok.status).toBe(200);
+      expect(ok.body.name).toBe('e'.repeat(50));
     });
   });
 
