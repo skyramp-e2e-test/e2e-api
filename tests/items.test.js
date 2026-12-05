@@ -260,3 +260,89 @@ describe('/api/items', () => {
     });
   });
 });
+
+describe('GET /items/count', () => {
+  let app;
+
+  beforeEach(() => {
+    app = createApp();
+  });
+
+  const createItem = (body) => request(app).post('/api/items').send(body);
+
+  it('answers a count of 0 when no items are stored', async () => {
+    const res = await request(app).get('/items/count');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.body).toEqual({ count: 0 });
+  });
+
+  it('answers the number of created items, matching the list length', async () => {
+    for (const name of ['A', 'B', 'C']) {
+      const created = await createItem({ name });
+      expect(created.status).toBe(201);
+    }
+    const res = await request(app).get('/items/count');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 3 });
+    const list = await request(app).get('/api/items');
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(3);
+    expect(res.body.count).toBe(list.body.length);
+  });
+
+  it('goes down as items are deleted', async () => {
+    const first = await createItem({ name: 'A' });
+    const second = await createItem({ name: 'B' });
+    let res = await request(app).get('/items/count');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 2 });
+
+    const del1 = await request(app).delete(`/api/items/${first.body.id}`);
+    expect(del1.status).toBe(204);
+    res = await request(app).get('/items/count');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 1 });
+
+    const del2 = await request(app).delete(`/api/items/${second.body.id}`);
+    expect(del2.status).toBe(204);
+    res = await request(app).get('/items/count');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 0 });
+  });
+
+  it('is unchanged by updates and by a refused create', async () => {
+    const created = await createItem({ name: 'A' });
+    expect(created.status).toBe(201);
+    const patched = await request(app)
+      .patch(`/api/items/${created.body.id}`)
+      .send({ name: 'X' });
+    expect(patched.status).toBe(200);
+    const put = await request(app).put(`/api/items/${created.body.id}`).send({ name: 'Y' });
+    expect(put.status).toBe(200);
+    const refused = await createItem({});
+    expect(refused.status).toBe(400);
+
+    const res = await request(app).get('/items/count');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 1 });
+  });
+
+  it('counts the whole store, not capped at the list limit of 100', async () => {
+    for (let i = 0; i < 105; i += 1) {
+      await createItem({ name: `Item ${i}` });
+    }
+    const res = await request(app).get('/items/count');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 105 });
+  });
+
+  it('leaves other paths under /items answering the JSON 404', async () => {
+    const bare = await request(app).get('/items');
+    expect(bare.status).toBe(404);
+    expect(bare.body).toEqual({ error: 'Not found' });
+    const other = await request(app).get('/items/abc');
+    expect(other.status).toBe(404);
+    expect(other.body).toEqual({ error: 'Not found' });
+  });
+});
