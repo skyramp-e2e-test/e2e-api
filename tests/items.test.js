@@ -260,3 +260,95 @@ describe('/api/items', () => {
     });
   });
 });
+
+describe('GET /items/count', () => {
+  let app;
+
+  beforeEach(() => {
+    app = createApp();
+  });
+
+  const createItem = async (name) => {
+    const res = await request(app).post('/api/items').send({ name });
+    expect(res.status).toBe(201);
+    return res.body;
+  };
+
+  const getCount = () => request(app).get('/items/count');
+
+  it('answers { count: 0 } when no items are stored', async () => {
+    const res = await getCount();
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.body).toEqual({ count: 0 });
+  });
+
+  it('answers the number of stored items, matching the item list length', async () => {
+    await createItem('A');
+    await createItem('B');
+    await createItem('C');
+    const res = await getCount();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 3 });
+    const list = await request(app).get('/api/items');
+    expect(list.body).toHaveLength(3);
+    expect(list.body.length).toBe(res.body.count);
+  });
+
+  it('drops after items are deleted', async () => {
+    const a = await createItem('A');
+    const b = await createItem('B');
+    const c = await createItem('C');
+    expect((await getCount()).body).toEqual({ count: 3 });
+
+    expect((await request(app).delete(`/api/items/${a.id}`)).status).toBe(204);
+    const afterOne = await getCount();
+    expect(afterOne.status).toBe(200);
+    expect(afterOne.body).toEqual({ count: 2 });
+
+    expect((await request(app).delete(`/api/items/${b.id}`)).status).toBe(204);
+    expect((await request(app).delete(`/api/items/${c.id}`)).status).toBe(204);
+    const afterAll = await getCount();
+    expect(afterAll.status).toBe(200);
+    expect(afterAll.body).toEqual({ count: 0 });
+  });
+
+  it('is not changed by updates or refused writes', async () => {
+    const a = await createItem('A');
+    const b = await createItem('B');
+
+    expect((await request(app).patch(`/api/items/${a.id}`).send({ name: 'X' })).status).toBe(200);
+    expect((await request(app).put(`/api/items/${b.id}`).send({ name: 'Y' })).status).toBe(200);
+    expect((await request(app).post('/api/items').send({})).status).toBe(400);
+    const malformed = await request(app)
+      .post('/api/items')
+      .set('Content-Type', 'application/json')
+      .send('{"name":');
+    expect(malformed.status).toBe(400);
+    expect(
+      (await request(app).delete('/api/items/00000000-0000-0000-0000-000000000000')).status,
+    ).toBe(404);
+
+    const res = await getCount();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 2 });
+  });
+
+  it('does not change the stored items when read', async () => {
+    await createItem('A');
+    await createItem('B');
+    const before = await request(app).get('/api/items');
+    expect(before.body).toHaveLength(2);
+
+    const first = await getCount();
+    const second = await getCount();
+    expect(first.status).toBe(200);
+    expect(first.body).toEqual({ count: 2 });
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual({ count: 2 });
+
+    const after = await request(app).get('/api/items');
+    expect(after.status).toBe(200);
+    expect(after.body).toEqual(before.body);
+  });
+});
