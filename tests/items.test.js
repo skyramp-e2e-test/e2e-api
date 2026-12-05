@@ -259,4 +259,65 @@ describe('/api/items', () => {
       expect(res.status).toBe(404);
     });
   });
+
+  describe('GET /items/count', () => {
+    it('answers a count of zero when no items are stored', async () => {
+      const res = await request(app).get('/items/count');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 0 });
+    });
+
+    it('counts the items created and agrees with the length of GET /api/items', async () => {
+      for (const name of ['A', 'B', 'C']) {
+        const created = await createItem({ name });
+        expect(created.status).toBe(201);
+      }
+      const res = await request(app).get('/items/count');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 3 });
+      const list = await request(app).get('/api/items');
+      expect(list.body).toHaveLength(res.body.count);
+    });
+
+    it('counts the items now stored, not those ever created, after deletes', async () => {
+      const ids = {};
+      for (const name of ['A', 'B', 'C']) {
+        const created = await createItem({ name });
+        expect(created.status).toBe(201);
+        ids[name] = created.body.id;
+      }
+      const before = await request(app).get('/items/count');
+      expect(before.body).toEqual({ count: 3 });
+
+      const delB = await request(app).delete(`/api/items/${ids.B}`);
+      expect(delB.status).toBe(204);
+      const afterOne = await request(app).get('/items/count');
+      expect(afterOne.status).toBe(200);
+      expect(afterOne.body).toEqual({ count: 2 });
+
+      expect((await request(app).delete(`/api/items/${ids.A}`)).status).toBe(204);
+      expect((await request(app).delete(`/api/items/${ids.C}`)).status).toBe(204);
+      const afterAll = await request(app).get('/items/count');
+      expect(afterAll.status).toBe(200);
+      expect(afterAll.body).toEqual({ count: 0 });
+    });
+
+    it('is unchanged by PUT, PATCH and a refused create', async () => {
+      const a = await createItem({ name: 'A' });
+      const b = await createItem({ name: 'B' });
+      expect(a.status).toBe(201);
+      expect(b.status).toBe(201);
+
+      const put = await request(app).put(`/api/items/${a.body.id}`).send({ name: 'A2' });
+      expect(put.status).toBe(200);
+      const patch = await request(app).patch(`/api/items/${b.body.id}`).send({ description: 'x' });
+      expect(patch.status).toBe(200);
+      const refused = await request(app).post('/api/items').send({});
+      expect(refused.status).toBe(400);
+
+      const res = await request(app).get('/items/count');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 2 });
+    });
+  });
 });
