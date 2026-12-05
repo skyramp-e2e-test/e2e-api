@@ -259,4 +259,67 @@ describe('/api/items', () => {
       expect(res.status).toBe(404);
     });
   });
+
+  describe('GET /items/count', () => {
+    it('answers 0 when there are no items', async () => {
+      const res = await request(app).get('/items/count');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toMatch(/application\/json/);
+      expect(res.body).toEqual({ count: 0 });
+    });
+
+    it('answers the number of items after they are created', async () => {
+      for (const name of ['A', 'B', 'C']) {
+        const created = await createItem({ name });
+        expect(created.status).toBe(201);
+      }
+      const res = await request(app).get('/items/count');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 3 });
+      expect(typeof res.body.count).toBe('number');
+
+      const list = await request(app).get('/api/items');
+      expect(list.body).toHaveLength(res.body.count);
+    });
+
+    it('reflects deletions, refused creates and updates', async () => {
+      const a = await createItem({ name: 'A' });
+      expect(a.status).toBe(201);
+      const b = await createItem({ name: 'B' });
+      expect(b.status).toBe(201);
+
+      const before = await request(app).get('/items/count');
+      expect(before.status).toBe(200);
+      expect(before.body).toEqual({ count: 2 });
+
+      const del = await request(app).delete(`/api/items/${a.body.id}`);
+      expect(del.status).toBe(204);
+      const refused = await createItem({ name: '' });
+      expect(refused.status).toBe(400);
+
+      const after = await request(app).get('/items/count');
+      expect(after.status).toBe(200);
+      expect(after.body).toEqual({ count: 1 });
+
+      const patched = await request(app).patch(`/api/items/${b.body.id}`).send({ name: 'B2' });
+      expect(patched.status).toBe(200);
+      const afterUpdate = await request(app).get('/items/count');
+      expect(afterUpdate.status).toBe(200);
+      expect(afterUpdate.body).toEqual({ count: 1 });
+    });
+
+    it('counts the whole store beyond the list limit and matches /api/items/count', async () => {
+      for (let i = 0; i < 105; i += 1) {
+        const created = await createItem({ name: `item-${i}` });
+        expect(created.status).toBe(201);
+      }
+      const res = await request(app).get('/items/count');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 105 });
+
+      const apiRes = await request(app).get('/api/items/count');
+      expect(apiRes.status).toBe(200);
+      expect(apiRes.body).toEqual(res.body);
+    });
+  });
 });
