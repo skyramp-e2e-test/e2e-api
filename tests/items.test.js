@@ -259,4 +259,112 @@ describe('/api/items', () => {
       expect(res.status).toBe(404);
     });
   });
+
+  describe('GET /api/items/count', () => {
+    const seedFruit = async () => {
+      await createItem({ name: 'banana' });
+      await createItem({ name: 'Apple', description: 'an apple' });
+      await createItem({ name: 'MANGO' });
+    };
+
+    it('counts only the items whose name contains ?q, following creates and deletes', async () => {
+      await seedFruit();
+      let res = await request(app).get('/api/items/count?q=an');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 2 });
+
+      const anchor = await createItem({ name: 'Anchor' });
+      res = await request(app).get('/api/items/count?q=an');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 3 });
+
+      const del = await request(app).delete(`/api/items/${anchor.body.id}`);
+      expect(del.status).toBe(204);
+      res = await request(app).get('/api/items/count?q=an');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 2 });
+    });
+
+    it('honours ?q on the /api count endpoint: q=an counts 2 and q=zzz counts 0', async () => {
+      await seedFruit();
+      const an = await request(app).get('/api/items/count?q=an');
+      expect(an.status).toBe(200);
+      expect(an.body).toEqual({ count: 2 });
+      const zzz = await request(app).get('/api/items/count?q=zzz');
+      expect(zzz.status).toBe(200);
+      expect(zzz.body).toEqual({ count: 0 });
+    });
+
+    it('matches ?q case-insensitively', async () => {
+      await seedFruit();
+      const upper = await request(app).get('/api/items/count?q=AN');
+      expect(upper.status).toBe(200);
+      expect(upper.body).toEqual({ count: 2 });
+      const mixed = await request(app).get('/api/items/count?q=Mango');
+      expect(mixed.status).toBe(200);
+      expect(mixed.body).toEqual({ count: 1 });
+    });
+
+    it('counts zero when ?q matches no item', async () => {
+      await createItem({ name: 'Apple' });
+      const res = await request(app).get('/api/items/count?q=zzz');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 0 });
+    });
+
+    it('counts every item without ?q and with an empty ?q', async () => {
+      const empty = await request(app).get('/api/items/count');
+      expect(empty.status).toBe(200);
+      expect(empty.body).toEqual({ count: 0 });
+
+      await seedFruit();
+      const all = await request(app).get('/api/items/count');
+      expect(all.status).toBe(200);
+      expect(all.body).toEqual({ count: 3 });
+      const emptyQ = await request(app).get('/api/items/count?q=');
+      expect(emptyQ.status).toBe(200);
+      expect(emptyQ.body).toEqual({ count: 3 });
+    });
+
+    it.each([
+      ['an', 2],
+      ['AN', 2],
+      ['zzz', 0],
+      ['apple', 1],
+      ['%', 0],
+      ['.*', 0],
+    ])('counts as many items as GET /api/items returns for q=%s (%i)', async (q, expected) => {
+      await seedFruit();
+      const encoded = encodeURIComponent(q);
+      const list = await request(app).get(`/api/items?q=${encoded}`);
+      expect(list.status).toBe(200);
+      expect(list.body).toHaveLength(expected);
+      const count = await request(app).get(`/api/items/count?q=${encoded}`);
+      expect(count.status).toBe(200);
+      expect(count.body).toEqual({ count: expected });
+    });
+
+    it('refuses a repeated ?q with 400, as GET /api/items does', async () => {
+      await seedFruit();
+      const list = await request(app).get('/api/items?q=a&q=b');
+      expect(list.status).toBe(400);
+      expect(list.body).toEqual({ error: 'q must be a single string' });
+
+      const count = await request(app).get('/api/items/count?q=a&q=b');
+      expect(count.status).toBe(400);
+      expect(typeof count.body.error).toBe('string');
+      expect(count.body.error).toMatch(/q must be a single string/);
+      expect(count.body).not.toHaveProperty('count');
+    });
+
+    it('matches ?q against the name only, not the description', async () => {
+      await seedFruit();
+      const desc = await request(app).get('/api/items/count?q=an%20apple');
+      expect(desc.status).toBe(200);
+      expect(desc.body).toEqual({ count: 0 });
+      const name = await request(app).get('/api/items/count?q=apple');
+      expect(name.status).toBe(200);
+      expect(name.body).toEqual({ count: 1 });
+    });
+  });
 });
