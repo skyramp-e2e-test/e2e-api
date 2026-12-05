@@ -12,9 +12,9 @@ function createStore() {
     get(id) {
       return items.get(id);
     },
-    create({ name, description = '' }) {
+    create({ name, description = '', tags = [] }) {
       const now = new Date().toISOString();
-      const item = { id: randomUUID(), name, description, createdAt: now, updatedAt: now };
+      const item = { id: randomUUID(), name, description, tags, createdAt: now, updatedAt: now };
       items.set(item.id, item);
       return item;
     },
@@ -26,7 +26,10 @@ function createStore() {
       return updated;
     },
     remove(id) {
-      return items.delete(id);
+      const existing = items.get(id);
+      if (!existing) return null;
+      items.delete(id);
+      return existing;
     },
     clear() {
       items.clear();
