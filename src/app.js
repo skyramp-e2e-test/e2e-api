@@ -34,6 +34,10 @@ function createApp({ store = createStore() } = {}) {
   const app = express();
   app.use(express.json());
 
+  app.get('/items/count', (req, res) => {
+    res.json({ count: store.list().length });
+  });
+
   app.get('/health', (req, res) => {
     res.json({ status: 'ok', uptime: roundTo(process.uptime(), 2) });
   });
