@@ -16,4 +16,10 @@ describe('GET /health', () => {
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: 'Not found' });
   });
+
+  it('reports the full path of an unknown route under /api/items', async () => {
+    const res = await request(createApp()).get('/api/items/abc/extra');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'Not found', path: '/api/items/abc/extra' });
+  });
 });
