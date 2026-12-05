@@ -259,4 +259,96 @@ describe('/api/items', () => {
       expect(res.status).toBe(404);
     });
   });
+
+  describe('GET /items/count', () => {
+    it('counts items whose name contains ?q, ignoring case', async () => {
+      await createItem({ name: 'banana' });
+      await createItem({ name: 'Apple' });
+      await createItem({ name: 'MANGO' });
+      const res = await request(app).get('/items/count?q=An');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 2 });
+      const upper = await request(app).get('/items/count?q=APPLE');
+      expect(upper.status).toBe(200);
+      expect(upper.body).toEqual({ count: 1 });
+    });
+
+    it('counts every item when no q is given', async () => {
+      const empty = await request(app).get('/items/count');
+      expect(empty.status).toBe(200);
+      expect(empty.body).toEqual({ count: 0 });
+      await createItem({ name: 'Apple' });
+      await createItem({ name: 'banana' });
+      await createItem({ name: 'cherry' });
+      const res = await request(app).get('/items/count');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 3 });
+    });
+
+    it('returns zero when nothing matches ?q', async () => {
+      await createItem({ name: 'Apple' });
+      const res = await request(app).get('/items/count?q=zzz');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 0 });
+    });
+
+    it('counts every item for an empty ?q=, like the list', async () => {
+      await createItem({ name: 'Apple' });
+      await createItem({ name: 'banana' });
+      const res = await request(app).get('/items/count?q=');
+      const list = await request(app).get('/api/items?q=');
+      expect(res.status).toBe(200);
+      expect(list.status).toBe(200);
+      expect(list.body).toHaveLength(2);
+      expect(res.body).toEqual({ count: 2 });
+    });
+
+    it('agrees with the ?q-filtered list after create, rename and delete', async () => {
+      await createItem({ name: 'Apple' });
+      const banana = (await createItem({ name: 'banana' })).body;
+      const cherry = (await createItem({ name: 'cherry' })).body;
+
+      const read = async () => {
+        const count = await request(app).get('/items/count?q=an');
+        const list = await request(app).get('/api/items?q=an');
+        expect(count.status).toBe(200);
+        expect(list.status).toBe(200);
+        expect(count.body.count).toBe(list.body.length);
+        return count.body;
+      };
+
+      expect(await read()).toEqual({ count: 1 });
+
+      const patched = await request(app).patch(`/api/items/${cherry.id}`).send({ name: 'Mango' });
+      expect(patched.status).toBe(200);
+      expect(await read()).toEqual({ count: 2 });
+
+      const deleted = await request(app).delete(`/api/items/${banana.id}`);
+      expect(deleted.status).toBe(204);
+      expect(await read()).toEqual({ count: 1 });
+    });
+
+    it('refuses a repeated q parameter with 400, as the list does', async () => {
+      await createItem({ name: 'Apple' });
+      await createItem({ name: 'banana' });
+      await createItem({ name: 'cherry' });
+      const list = await request(app).get('/api/items?q=a&q=b');
+      expect(list.status).toBe(400);
+      expect(list.body).toEqual({ error: 'q must be a single string' });
+      const res = await request(app).get('/items/count?q=a&q=b');
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'q must be a single string' });
+    });
+  });
+
+  describe('GET /api/items/count', () => {
+    it('counts items whose name contains ?q, ignoring case', async () => {
+      await createItem({ name: 'banana' });
+      await createItem({ name: 'Apple' });
+      await createItem({ name: 'MANGO' });
+      const res = await request(app).get('/api/items/count?q=An');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ count: 2 });
+    });
+  });
 });
