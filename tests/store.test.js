@@ -20,6 +20,15 @@ describe('createStore', () => {
     expect(store.list()).toEqual([]);
   });
 
+  it('gives each item created without tags its own empty tags list', () => {
+    const store = createStore();
+    const a = store.create({ name: 'A' });
+    const b = store.create({ name: 'B' });
+    expect(a.tags).toEqual([]);
+    expect(b.tags).toEqual([]);
+    expect(a.tags).not.toBe(b.tags);
+  });
+
   it('isolates separate store instances', () => {
     const a = createStore();
     const b = createStore();
