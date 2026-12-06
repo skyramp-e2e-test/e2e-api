@@ -11,6 +11,14 @@ describe('GET /health', () => {
     expect(typeof res.body.uptime).toBe('number');
   });
 
+  it('reports the version from package.json', async () => {
+    const res = await request(createApp()).get('/health');
+    expect(res.status).toBe(200);
+    expect(typeof res.body.version).toBe('string');
+    expect(res.body.version).toBe('1.0.0');
+    expect(res.body.version).toBe(require('../package.json').version);
+  });
+
   it('returns 404 JSON for unknown routes', async () => {
     const res = await request(createApp()).get('/nope');
     expect(res.status).toBe(404);
