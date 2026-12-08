@@ -21,24 +21,24 @@ describe('/api/items', () => {
     });
 
     it('lists created items', async () => {
-      await createItem({ name: 'A' });
-      await createItem({ name: 'B' });
+      await createItem({ name: 'Alpha' });
+      await createItem({ name: 'Bravo' });
       const res = await request(app).get('/api/items');
       expect(res.status).toBe(200);
-      expect(res.body.map((i) => i.name)).toEqual(['A', 'B']);
+      expect(res.body.map((i) => i.name)).toEqual(['Alpha', 'Bravo']);
     });
 
     it('returns at most N items when ?limit=N', async () => {
-      await createItem({ name: 'A' });
-      await createItem({ name: 'B' });
-      await createItem({ name: 'C' });
+      await createItem({ name: 'Alpha' });
+      await createItem({ name: 'Bravo' });
+      await createItem({ name: 'Charlie' });
       const res = await request(app).get('/api/items?limit=2');
       expect(res.status).toBe(200);
-      expect(res.body.map((i) => i.name)).toEqual(['A', 'B']);
+      expect(res.body.map((i) => i.name)).toEqual(['Alpha', 'Bravo']);
     });
 
     it('returns all items when limit exceeds the count', async () => {
-      await createItem({ name: 'A' });
+      await createItem({ name: 'Alpha' });
       const res = await request(app).get('/api/items?limit=100');
       expect(res.status).toBe(200);
       expect(res.body).toHaveLength(1);
@@ -145,7 +145,7 @@ describe('/api/items', () => {
     });
 
     it('ignores unknown fields', async () => {
-      const res = await createItem({ name: 'X', id: 'hijack', extra: true });
+      const res = await createItem({ name: 'Xenon', id: 'hijack', extra: true });
       expect(res.status).toBe(201);
       expect(res.body.id).not.toBe('hijack');
       expect(res.body.extra).toBeUndefined();
@@ -156,7 +156,7 @@ describe('/api/items', () => {
       [{ name: '' }, 'name is required and must be a non-empty string'],
       [{ name: '   ' }, 'name is required and must be a non-empty string'],
       [{ name: 42 }, 'name is required and must be a non-empty string'],
-      [{ name: 'ok', description: 5 }, 'description must be a string'],
+      [{ name: 'Gizmo', description: 5 }, 'description must be a string'],
       [[], 'Request body must be a JSON object'],
     ])('rejects invalid body %j', async (body, error) => {
       const res = await createItem(body);
@@ -211,7 +211,7 @@ describe('/api/items', () => {
     });
 
     it('returns 404 for a missing item', async () => {
-      const res = await request(app).put('/api/items/missing').send({ name: 'X' });
+      const res = await request(app).put('/api/items/missing').send({ name: 'Xenon' });
       expect(res.status).toBe(404);
     });
   });
@@ -240,7 +240,7 @@ describe('/api/items', () => {
     });
 
     it('returns 404 for a missing item', async () => {
-      const res = await request(app).patch('/api/items/missing').send({ name: 'X' });
+      const res = await request(app).patch('/api/items/missing').send({ name: 'Xenon' });
       expect(res.status).toBe(404);
     });
   });
@@ -257,6 +257,80 @@ describe('/api/items', () => {
     it('returns 404 for a missing item', async () => {
       const res = await request(app).delete('/api/items/missing');
       expect(res.status).toBe(404);
+    });
+  });
+
+  // EWA-11 AC1 / EWA-12 AC1: the minimum is 3 or 5 (unsettled), so the message
+  // must name one of them; names of 1-2 characters are refused under both.
+  describe('minimum item name length', () => {
+    const MIN_MESSAGE = /\b(3|5)\b/;
+
+    const listNames = async () => (await request(app).get('/api/items')).body.map((i) => i.name);
+
+    it.each(['a', '  ab  '])(
+      'refuses to create an item named %j, stating the minimum, and lists nothing new',
+      async (name) => {
+        const before = await listNames();
+        const res = await createItem({ name });
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({ error: expect.stringMatching(MIN_MESSAGE) });
+        const after = await listNames();
+        expect(after).toHaveLength(before.length);
+        expect(after).not.toContain(name.trim());
+      },
+    );
+
+    it('refuses to create an item with a two-character name and keeps the list empty', async () => {
+      const res = await createItem({ name: 'ab' });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: expect.stringMatching(MIN_MESSAGE) });
+      const list = await request(app).get('/api/items');
+      expect(list.body).toEqual([]);
+    });
+
+    it('refuses PUT and PATCH to a two-character name and keeps the stored name', async () => {
+      const created = await createItem({ name: 'Widget' });
+      const url = `/api/items/${created.body.id}`;
+
+      const put = await request(app).put(url).send({ name: 'ab' });
+      expect(put.status).toBe(400);
+      expect(put.body).toEqual({ error: expect.stringMatching(MIN_MESSAGE) });
+      expect((await request(app).get(url)).body.name).toBe('Widget');
+
+      const patch = await request(app).patch(url).send({ name: 'ab' });
+      expect(patch.status).toBe(400);
+      expect(patch.body).toEqual({ error: expect.stringMatching(MIN_MESSAGE) });
+      expect((await request(app).get(url)).body.name).toBe('Widget');
+    });
+
+    it('refuses PUT to a too-short name and leaves name and updatedAt unchanged', async () => {
+      const created = await createItem({ name: 'Widget' });
+      const url = `/api/items/${created.body.id}`;
+      const put = await request(app).put(url).send({ name: 'ab' });
+      expect(put.status).toBe(400);
+      expect(put.body).toEqual({ error: expect.stringMatching(MIN_MESSAGE) });
+      const stored = await request(app).get(url);
+      expect(stored.body).toMatchObject({ name: 'Widget', updatedAt: created.body.updatedAt });
+    });
+
+    it('refuses PATCH to a name that trims below the minimum and leaves name and updatedAt unchanged', async () => {
+      const created = await createItem({ name: 'Widget' });
+      const url = `/api/items/${created.body.id}`;
+      const patch = await request(app).patch(url).send({ name: '  ab ' });
+      expect(patch.status).toBe(400);
+      expect(patch.body).toEqual({ error: expect.stringMatching(MIN_MESSAGE) });
+      const stored = await request(app).get(url);
+      expect(stored.body).toMatchObject({ name: 'Widget', updatedAt: created.body.updatedAt });
+    });
+
+    it.each([
+      ['abcde', 'abcde'],
+      ['  fghij  ', 'fghij'],
+    ])('creates and lists an item named %j as %j (five characters)', async (name, stored) => {
+      const res = await createItem({ name });
+      expect(res.status).toBe(201);
+      expect(res.body.name).toBe(stored);
+      expect(await listNames()).toEqual([stored]);
     });
   });
 });
