@@ -260,3 +260,74 @@ describe('/api/items', () => {
     });
   });
 });
+
+describe('GET /items/count', () => {
+  let app;
+
+  beforeEach(() => {
+    app = createApp();
+  });
+
+  const createItem = (body) => request(app).post('/api/items').send(body);
+
+  const getCount = () => request(app).get('/items/count');
+
+  it('answers a count of zero when no items are stored', async () => {
+    const res = await getCount();
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/application\/json/);
+    expect(res.body).toEqual({ count: 0 });
+  });
+
+  it('counts the items created, matching the length of GET /api/items', async () => {
+    for (const name of ['A', 'B', 'C']) {
+      const created = await createItem({ name });
+      expect(created.status).toBe(201);
+    }
+
+    const res = await getCount();
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ count: 3 });
+
+    const list = await request(app).get('/api/items');
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(3);
+    expect(list.body.length).toBe(res.body.count);
+  });
+
+  it('follows deletes and is unchanged by rejected creates and updates', async () => {
+    const first = await createItem({ name: 'A' });
+    const second = await createItem({ name: 'B' });
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const id1 = first.body.id;
+    const id2 = second.body.id;
+
+    let count = await getCount();
+    expect(count.status).toBe(200);
+    expect(count.body).toEqual({ count: 2 });
+
+    const rejected = await createItem({ name: '' });
+    expect(rejected.status).toBe(400);
+    count = await getCount();
+    expect(count.body).toEqual({ count: 2 });
+
+    const patched = await request(app).patch(`/api/items/${id1}`).send({ name: 'Z' });
+    expect(patched.status).toBe(200);
+    const put = await request(app).put(`/api/items/${id2}`).send({ name: 'Y' });
+    expect(put.status).toBe(200);
+    count = await getCount();
+    expect(count.body).toEqual({ count: 2 });
+
+    const del = await request(app).delete(`/api/items/${id1}`);
+    expect(del.status).toBe(204);
+    count = await getCount();
+    expect(count.status).toBe(200);
+    expect(count.body).toEqual({ count: 1 });
+
+    const again = await request(app).delete(`/api/items/${id1}`);
+    expect(again.status).toBe(404);
+    count = await getCount();
+    expect(count.body).toEqual({ count: 1 });
+  });
+});
