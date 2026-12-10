@@ -126,6 +126,54 @@ describe('/api/items', () => {
       expect((await request(app).get('/api/items?limit=abc')).status).toBe(400);
       expect((await request(app).get('/api/items?limit=0')).status).toBe(400);
     });
+
+    // EWA-6 AC1: a single saved item is listed
+    it('lists the only saved item', async () => {
+      const created = await createItem({ name: 'Solo' });
+      expect(created.status).toBe(201);
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([created.body]);
+      expect(res.body[0]).toMatchObject({ id: created.body.id, name: 'Solo' });
+    });
+
+    // EWA-6 AC1: the list length matches /api/items/count
+    it.each([0, 1, 3])('lists as many items as /api/items/count reports with %i saved', async (n) => {
+      for (let i = 0; i < n; i += 1) {
+        await createItem({ name: `Item ${i}` });
+      }
+      const count = await request(app).get('/api/items/count');
+      expect(count.body).toEqual({ count: n });
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(n);
+    });
+
+    // EWA-6 AC1: the most recently saved item is listed
+    it('includes the most recently saved item in the list', async () => {
+      await createItem({ name: 'A' });
+      await createItem({ name: 'B' });
+      const last = await createItem({ name: 'Last' });
+      expect(last.status).toBe(201);
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toContainEqual(expect.objectContaining({ id: last.body.id, name: 'Last' }));
+      expect(res.body.map((i) => i.name)).toEqual(['A', 'B', 'Last']);
+      const count = await request(app).get('/api/items/count');
+      expect(res.body).toHaveLength(count.body.count);
+    });
+
+    it('returns every item after the first k with ?offset=k and no limit', async () => {
+      for (const name of ['A', 'B', 'C', 'D']) {
+        await createItem({ name });
+      }
+      const one = await request(app).get('/api/items?offset=1');
+      expect(one.status).toBe(200);
+      expect(one.body.map((i) => i.name)).toEqual(['B', 'C', 'D']);
+      const three = await request(app).get('/api/items?offset=3');
+      expect(three.status).toBe(200);
+      expect(three.body.map((i) => i.name)).toEqual(['D']);
+    });
   });
 
   describe('POST /api/items', () => {
