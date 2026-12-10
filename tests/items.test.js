@@ -260,3 +260,63 @@ describe('/api/items', () => {
     });
   });
 });
+
+// EWA-6 AC1 / AC3: the unbounded list must return every saved item.
+describe('GET /api/items without ?limit returns every saved item', () => {
+  let app;
+
+  beforeEach(() => {
+    app = createApp();
+  });
+
+  const createItem = (body) => request(app).post('/api/items').send(body);
+
+  it('returns the one item when exactly one is saved', async () => {
+    const created = await createItem({ name: 'Solo' });
+    expect(created.status).toBe(201);
+    const res = await request(app).get('/api/items');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([created.body]);
+  });
+
+  it('returns each saved item as GET /api/items/:id gives it', async () => {
+    const first = await createItem({ name: 'First', description: 'one' });
+    const second = await createItem({ name: 'Second', description: 'two' });
+    const res = await request(app).get('/api/items');
+    expect(res.status).toBe(200);
+    for (const created of [first, second]) {
+      const byId = await request(app).get(`/api/items/${created.body.id}`);
+      expect(byId.status).toBe(200);
+      expect(res.body.find((i) => i.id === created.body.id)).toEqual(byId.body);
+    }
+  });
+
+  it('includes an item right after it is added', async () => {
+    await createItem({ name: 'A' });
+    await createItem({ name: 'B' });
+    const added = await createItem({ name: 'New' });
+    expect(added.status).toBe(201);
+    const res = await request(app).get('/api/items');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(3);
+    expect(res.body.find((i) => i.id === added.body.id)).toMatchObject({ name: 'New' });
+  });
+
+  it('returns every item after the first N with ?offset=N', async () => {
+    for (const name of ['A', 'B', 'C', 'D']) await createItem({ name });
+    const one = await request(app).get('/api/items?offset=1');
+    expect(one.status).toBe(200);
+    expect(one.body.map((i) => i.name)).toEqual(['B', 'C', 'D']);
+    const zero = await request(app).get('/api/items?offset=0');
+    expect(zero.status).toBe(200);
+    expect(zero.body.map((i) => i.name)).toEqual(['A', 'B', 'C', 'D']);
+  });
+
+  it('returns as many items as GET /api/items/count reports', async () => {
+    for (const name of ['A', 'B', 'C']) await createItem({ name });
+    const list = await request(app).get('/api/items');
+    const count = await request(app).get('/api/items/count');
+    expect(count.body).toEqual({ count: 3 });
+    expect(list.body).toHaveLength(3);
+  });
+});
