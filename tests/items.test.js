@@ -126,6 +126,44 @@ describe('/api/items', () => {
       expect((await request(app).get('/api/items?limit=abc')).status).toBe(400);
       expect((await request(app).get('/api/items?limit=0')).status).toBe(400);
     });
+
+    // EWA-6 AC1
+    it('lists the only saved item when exactly one exists', async () => {
+      const created = await createItem({ name: 'Solo' });
+      expect(created.status).toBe(201);
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0].name).toBe('Solo');
+      expect(res.body[0].id).toBe(created.body.id);
+    });
+
+    // EWA-6 AC1
+    it('returns every item from ?offset=k on, the last included, without a limit', async () => {
+      for (const name of ['A', 'B', 'C', 'D']) {
+        await createItem({ name });
+      }
+      const res = await request(app).get('/api/items?offset=1');
+      expect(res.status).toBe(200);
+      expect(res.body.map((i) => i.name)).toEqual(['B', 'C', 'D']);
+
+      const tail = await request(app).get('/api/items?offset=3');
+      expect(tail.status).toBe(200);
+      expect(tail.body.map((i) => i.name)).toEqual(['D']);
+    });
+
+    // EWA-6 AC1
+    it('lists as many items as GET /api/items/count reports', async () => {
+      for (const name of ['A', 'B', 'C']) {
+        await createItem({ name });
+      }
+      const list = await request(app).get('/api/items');
+      const count = await request(app).get('/api/items/count');
+      expect(list.status).toBe(200);
+      expect(count.status).toBe(200);
+      expect(count.body).toEqual({ count: 3 });
+      expect(list.body).toHaveLength(3);
+    });
   });
 
   describe('POST /api/items', () => {
