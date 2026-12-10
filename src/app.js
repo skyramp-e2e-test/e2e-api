@@ -35,7 +35,9 @@ function createApp({ store = createStore() } = {}) {
   app.use(express.json());
 
   app.get('/items/count', (req, res) => {
-    res.json({ count: store.list().length });
+    const q = typeof req.query.q === 'string' ? req.query.q.toLowerCase() : null;
+    const items = q === null ? store.list() : store.list().filter((item) => item.name.toLowerCase().includes(q));
+    res.json({ count: items.length });
   });
 
   app.get('/health', (req, res) => {
