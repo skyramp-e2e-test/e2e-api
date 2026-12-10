@@ -126,6 +126,30 @@ describe('/api/items', () => {
       expect((await request(app).get('/api/items?limit=abc')).status).toBe(400);
       expect((await request(app).get('/api/items?limit=0')).status).toBe(400);
     });
+
+    // EWA-6 AC1
+    it('lists the only item when exactly one is saved', async () => {
+      const created = await createItem({ name: 'Only' });
+      expect(created.status).toBe(201);
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(1);
+      expect(res.body[0]).toMatchObject({ id: created.body.id, name: 'Only' });
+    });
+
+    // EWA-6 AC1
+    it('includes the item just created in the next list read', async () => {
+      await createItem({ name: 'Old1' });
+      await createItem({ name: 'Old2' });
+      const created = await createItem({ name: 'Newest' });
+      expect(created.status).toBe(201);
+      const res = await request(app).get('/api/items');
+      expect(res.status).toBe(200);
+      expect(res.body.find((i) => i.id === created.body.id)).toMatchObject({
+        id: created.body.id,
+        name: 'Newest',
+      });
+    });
   });
 
   describe('POST /api/items', () => {
