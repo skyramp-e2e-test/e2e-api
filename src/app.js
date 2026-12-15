@@ -4,6 +4,8 @@ const express = require('express');
 const { createStore } = require('./store');
 const { roundTo } = require('./roundTo');
 
+const MAX_NAME_LENGTH = 100;
+
 function validateItem(body, { partial = false } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return 'Request body must be a JSON object';
@@ -12,6 +14,9 @@ function validateItem(body, { partial = false } = {}) {
   if (!partial || name !== undefined) {
     if (typeof name !== 'string' || name.trim() === '') {
       return 'name is required and must be a non-empty string';
+    }
+    if (name.trim().length > MAX_NAME_LENGTH) {
+      return `name must be at most ${MAX_NAME_LENGTH} characters`;
     }
   }
   if (description !== undefined && typeof description !== 'string') {
