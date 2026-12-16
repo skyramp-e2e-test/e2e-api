@@ -164,6 +164,38 @@ describe('/api/items', () => {
       expect(res.body).toEqual({ error });
     });
 
+    it('refuses a name longer than 100 characters with 400 and creates nothing', async () => {
+      const name = 'a'.repeat(101);
+      const before = await request(app).get('/api/items/count');
+      const res = await createItem({ name });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'name must be at most 100 characters' });
+      const after = await request(app).get('/api/items/count');
+      expect(after.body).toEqual(before.body);
+      const list = await request(app).get('/api/items');
+      expect(list.body.filter((i) => i.name === name)).toEqual([]);
+    });
+
+    it('accepts a name of exactly 100 characters', async () => {
+      const name = 'b'.repeat(100);
+      const res = await createItem({ name });
+      expect(res.status).toBe(201);
+      expect(res.body.name).toBe(name);
+      expect(res.body.name).toHaveLength(100);
+      const get = await request(app).get(`/api/items/${res.body.id}`);
+      expect(get.status).toBe(200);
+      expect(get.body.name).toBe(name);
+    });
+
+    it('counts the trimmed name against the 100-character limit', async () => {
+      const ok = await createItem({ name: `  ${'c'.repeat(100)}  ` });
+      expect(ok.status).toBe(201);
+      expect(ok.body.name).toBe('c'.repeat(100));
+      const tooLong = await createItem({ name: `  ${'c'.repeat(101)}  ` });
+      expect(tooLong.status).toBe(400);
+      expect(tooLong.body).toEqual({ error: 'name must be at most 100 characters' });
+    });
+
     it('rejects malformed JSON', async () => {
       const res = await request(app)
         .post('/api/items')
@@ -214,6 +246,35 @@ describe('/api/items', () => {
       const res = await request(app).put('/api/items/missing').send({ name: 'X' });
       expect(res.status).toBe(404);
     });
+
+    it('refuses a name longer than 100 characters and leaves the item as it was', async () => {
+      const created = await createItem({ name: 'Widget', description: 'A widget' });
+      const res = await request(app)
+        .put(`/api/items/${created.body.id}`)
+        .send({ name: 'd'.repeat(101), description: 'new' });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'name must be at most 100 characters' });
+      const get = await request(app).get(`/api/items/${created.body.id}`);
+      expect(get.body).toEqual(created.body);
+    });
+
+    it('accepts a name of exactly 100 characters', async () => {
+      const created = await createItem();
+      const res = await request(app)
+        .put(`/api/items/${created.body.id}`)
+        .send({ name: 'e'.repeat(100) });
+      expect(res.status).toBe(200);
+      expect(res.body.name).toBe('e'.repeat(100));
+    });
+
+    it('refuses a too-long name for a missing item with 400 before looking it up', async () => {
+      const before = await request(app).get('/api/items/count');
+      const res = await request(app).put('/api/items/does-not-exist').send({ name: 'a'.repeat(101) });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'name must be at most 100 characters' });
+      const after = await request(app).get('/api/items/count');
+      expect(after.body).toEqual(before.body);
+    });
   });
 
   describe('PATCH /api/items/:id', () => {
@@ -242,6 +303,27 @@ describe('/api/items', () => {
     it('returns 404 for a missing item', async () => {
       const res = await request(app).patch('/api/items/missing').send({ name: 'X' });
       expect(res.status).toBe(404);
+    });
+
+    it('refuses a name longer than 100 characters and leaves the item as it was', async () => {
+      const created = await createItem({ name: 'Widget', description: 'A widget' });
+      const res = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ name: 'f'.repeat(101), description: 'Updated' });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'name must be at most 100 characters' });
+      const get = await request(app).get(`/api/items/${created.body.id}`);
+      expect(get.body).toEqual(created.body);
+    });
+
+    it('accepts a name of exactly 100 characters and keeps the description', async () => {
+      const created = await createItem();
+      const res = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ name: 'g'.repeat(100) });
+      expect(res.status).toBe(200);
+      expect(res.body.name).toBe('g'.repeat(100));
+      expect(res.body.description).toBe('A widget');
     });
   });
 
