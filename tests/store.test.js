@@ -12,8 +12,8 @@ describe('createStore', () => {
     expect(updated).toMatchObject({ id: item.id, name: 'B' });
 
     expect(store.update('missing', { name: 'C' })).toBeUndefined();
-    expect(store.remove(item.id)).toBe(true);
-    expect(store.remove(item.id)).toBe(false);
+    expect(store.remove(item.id)).toEqual(updated);
+    expect(store.remove(item.id)).toBeNull();
 
     store.create({ name: 'D' });
     store.clear();
