@@ -172,6 +172,35 @@ describe('/api/items', () => {
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'Malformed JSON' });
     });
+
+    it('refuses a 101-character name and stores nothing', async () => {
+      const res = await createItem({ name: 'a'.repeat(101) });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'name must be at most 100 characters' });
+      const list = await request(app).get('/api/items');
+      expect(list.status).toBe(200);
+      expect(list.body).toEqual([]);
+    });
+
+    it('accepts a 100-character name and stores it whole', async () => {
+      const name = `${'a'.repeat(99)}z`;
+      const res = await createItem({ name });
+      expect(res.status).toBe(201);
+      expect(res.body.name).toBe(name);
+      const get = await request(app).get(`/api/items/${res.body.id}`);
+      expect(get.status).toBe(200);
+      expect(get.body.name).toBe(name);
+    });
+
+    it('applies the name limit after trimming', async () => {
+      const name = `${'a'.repeat(99)}z`;
+      const res = await createItem({ name: `   ${name}   ` });
+      expect(res.status).toBe(201);
+      expect(res.body.name).toBe(name);
+      const get = await request(app).get(`/api/items/${res.body.id}`);
+      expect(get.status).toBe(200);
+      expect(get.body.name).toBe(name);
+    });
   });
 
   describe('GET /api/items/:id', () => {
@@ -214,6 +243,18 @@ describe('/api/items', () => {
       const res = await request(app).put('/api/items/missing').send({ name: 'X' });
       expect(res.status).toBe(404);
     });
+
+    it('refuses a 101-character name and leaves the item unchanged', async () => {
+      const created = await createItem();
+      const res = await request(app)
+        .put(`/api/items/${created.body.id}`)
+        .send({ name: 'a'.repeat(101), description: 'changed' });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'name must be at most 100 characters' });
+      const get = await request(app).get(`/api/items/${created.body.id}`);
+      expect(get.status).toBe(200);
+      expect(get.body).toEqual(created.body);
+    });
   });
 
   describe('PATCH /api/items/:id', () => {
@@ -243,6 +284,29 @@ describe('/api/items', () => {
       const res = await request(app).patch('/api/items/missing').send({ name: 'X' });
       expect(res.status).toBe(404);
     });
+
+    it('refuses a 101-character name and leaves the item unchanged', async () => {
+      const created = await createItem();
+      const res = await request(app)
+        .patch(`/api/items/${created.body.id}`)
+        .send({ name: 'a'.repeat(101), description: 'changed' });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'name must be at most 100 characters' });
+      const get = await request(app).get(`/api/items/${created.body.id}`);
+      expect(get.status).toBe(200);
+      expect(get.body).toEqual(created.body);
+    });
+  });
+
+  it.each(['put', 'patch'])('accepts a 100-character name on %s', async (method) => {
+    const created = await createItem();
+    const name = `${'a'.repeat(99)}z`;
+    const res = await request(app)[method](`/api/items/${created.body.id}`).send({ name });
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe(name);
+    const get = await request(app).get(`/api/items/${created.body.id}`);
+    expect(get.status).toBe(200);
+    expect(get.body.name).toBe(name);
   });
 
   describe('DELETE /api/items/:id', () => {
